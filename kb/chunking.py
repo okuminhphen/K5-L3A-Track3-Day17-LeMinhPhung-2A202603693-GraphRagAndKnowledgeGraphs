@@ -45,8 +45,53 @@ def heading_chunks(page: dict, max_chars: int = 2000) -> list[dict]:
         most ~max_chars, each piece keeping the same breadcrumb.
       * Chunk text = breadcrumb + "\\n\\n" + body. Use _chunk() to build the dict.
     """
-    # Part 2 — TODO: walk the lines, track the heading path, flush a chunk per section
-    raise NotImplementedError("TODO(Part 2): walk the lines, track the heading path, flush a chunk per section")
+    path: list[tuple[int, str]] = []
+    body: list[str] = []
+    in_code = False
+    out: list[dict] = []
+
+    def flush() -> None:
+        text = "\n".join(body).strip()
+        if not text:
+            return
+        crumb = " > ".join([page["title"]] + [h for _, h in path])
+        paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+        cur: list[str] = []
+        cur_len = 0
+        for p in paras:
+            add_len = len(p) + (2 if cur else 0)
+            if cur and cur_len + add_len > max_chars:
+                piece = "\n\n".join(cur)
+                out.append(_chunk(page, len(out), crumb, f"{crumb}\n\n{piece}"))
+                cur = [p]
+                cur_len = len(p)
+            else:
+                cur.append(p)
+                cur_len += add_len
+        if cur:
+            piece = "\n\n".join(cur)
+            out.append(_chunk(page, len(out), crumb, f"{crumb}\n\n{piece}"))
+
+    for line in page["markdown"].splitlines():
+        if _FENCE.match(line):
+            in_code = not in_code
+            body.append(line)
+            continue
+        if not in_code:
+            m = _HEADING.match(line)
+            if m:
+                flush()
+                body = []
+                level = len(m.group(1))
+                heading = m.group(2).strip()
+                if level >= 2:
+                    while path and path[-1][0] >= level:
+                        path.pop()
+                    path.append((level, heading))
+                continue
+        body.append(line)
+    flush()
+    return out
 
 
 def _chunk(page: dict, i: int, breadcrumb: str, text: str) -> dict:
