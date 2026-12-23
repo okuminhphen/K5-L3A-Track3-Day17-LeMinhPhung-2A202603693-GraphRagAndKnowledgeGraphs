@@ -50,14 +50,15 @@ So sánh `fixed_chunks` vs `heading_chunks` trên toàn bộ 23 câu có gold pa
 | q07 (aggregation) | 2 | `search("centrality measures that ignore link direction")` → lặp lại cùng query | Bị kẹt (không có chunk mới được thêm) |
 | q24 (unanswerable) | 3 | `search("commercial Nexus license cost...")` → `search("...pricing")` → `search("...cost...")` | Bị kẹt (`sufficient=False`), generator từ chối trả lời |
 
-- **Chi phí so với flat:** Trung bình `agentic` gọi **2.2 lời gọi LLM/câu** (so với 1.0 của `flat`), tổng token vào/ra **1846/89** (so với **1000/62**), độ trễ tăng gần gấp đôi (**2.96s** vs **1.52s**). Tuy nhiên chi phí/câu thực tế của `agentic` (**\$0.0026**) lại hơi thấp hơn `flat` (**\$0.0031**) vì vòng judge dùng `gpt-4o-mini` rất rẻ (\$0.15/1M in) còn `tool_search` khởi đầu với `k=4` thay vì `k=6`.
+- **Chi phí so với flat:** Trung bình `agentic` gọi **2.24 lời gọi LLM/câu** (hiển thị `2.2` trong bảng: `1.24` lượt judge `fast` + `1.0` lượt generator `strong`; 20 câu = 2, 4 câu = 3, 1 câu = 4; so với 1.0 của `flat`), tổng token vào/ra **1846/89** (so với **1000/62**), độ trễ tăng gần gấp đôi (**2.96s** vs **1.52s**). Tuy nhiên chi phí/câu thực tế của `agentic` (**\$0.0026**) lại thấp hơn `flat` (**\$0.0031**) vì vòng judge dùng `gpt-4o-mini` rất rẻ (\$0.15/1M in) còn `tool_search` khởi đầu với `k=4` thay vì `k=6`.
+- **Ghi chú về `follow_links` / `open_page`:** Trong toàn bộ 25 câu, `gpt-4o-mini` **không kích hoạt `follow_links` hay `open_page` lần nào** — model chỉ chọn `search` hoặc `answer` (dẫn tới lặp query ở q07 và q24 rồi dừng do bị kẹt).
 
 ## 4. Compiled wiki
 
 - **Dòng `CONFLICT:` tìm được trong `data/wiki/_lint.md` (15 dòng, trích nguyên văn 2 dòng tiêu biểu về PDF):**
   - `export`: `CONFLICT: Nexus does not require additional dependencies for PDF export [graph-nexus] vs PDF export requiring PDFKit and possibly SVG-to-PDFKit [graph-nexus-about-security].`
   - `dependencies-security`: `CONFLICT: PDF export is stated to need no dependency [graph-nexus-best-practices-troubleshooting] vs it requires integrating third-party plugins (PDFKit) [graph-nexus-integrations-third-party-libraries].`
-- **Kiểm tra trên trang gốc:** Xác nhận mâu thuẫn có thật — [graph-nexus-features-pdf-export.md](data/raw/graph-nexus-features-pdf-export.md) mục `## Dependencies` ghi *"None. The PDF writer is built into Nexus, so there is nothing extra to install, import or load with a script tag."*, trong khi [graph-nexus-about-security.md](data/raw/graph-nexus-about-security.md) dòng 27 ghi *"Using PDF chart export requires importing PDFKit and optionally SVG-to-PDFKit as third-party plugins."*
+- **Kiểm tra trên trang gốc:** Xác nhận mâu thuẫn có thật, **nhưng phát hiện lỗi gán sai nguồn ở wiki:** hai dòng `_lint.md` trên gán câu *"PDF export needs no dependency"* cho `[graph-nexus]` và `[graph-nexus-best-practices-troubleshooting]`, trong khi kiểm tra file gốc cho thấy **cả hai trang này đều không nhắc dependency của PDF** (do `gpt-4o-mini` chép lại câu ví dụ trong prompt `NOTES_SYSTEM` vào `out/page_notes.json`). Nguồn gốc thật sự đối lập nhau là [graph-nexus-features-pdf-export.md](data/raw/graph-nexus-features-pdf-export.md) mục `## Dependencies` (*"None. The PDF writer is built into Nexus, so there is nothing extra to install, import or load with a script tag."*) vs [graph-nexus-about-security.md](data/raw/graph-nexus-about-security.md) dòng 27 (*"Using PDF chart export requires importing PDFKit and optionally SVG-to-PDFKit as third-party plugins."*), [graph-nexus-integrations-third-party-libraries.md](data/raw/graph-nexus-integrations-third-party-libraries.md) và [graph-nexus-installing-upgrading.md](data/raw/graph-nexus-installing-upgrading.md).
 - **Chi phí index wiki (`out/index_costs.json`):** 132 lời gọi (110 fast + 22 strong), **200,060** token vào / **33,422** token ra, 496.6s LLM time, tổng **\$0.3271**.
 
 ## 5. Knowledge graph
@@ -77,7 +78,7 @@ Tổng đồ thị: **1,182 nodes**, **4,806 edges** (110 lời gọi `gpt-4o`, 
   1. `map mode -[INCOMPATIBLE_WITH]-> 3D view` (`graph-nexus-features-3d-view`, trả lời trực tiếp q10).
   2. `PDF export -[REQUIRES]-> PDFKit` (`graph-nexus-about-security`, nối trực tiếp với mâu thuẫn q11).
   3. `selfLinks -[DEFAULT_IS]-> false` (`graph-nexus-features-self-links`, trả lời trực tiếp q05).
-- **1 triple sai lọt qua bộ lọc:** `fog -[DEFAULT_IS]-> false` (`graph-nexus-features-3d-view`) với `evidence`: *"`fog`: Fade with depth: opacity falls from 1 on the nearest node to 0.2 on the farthest."* — Lọt qua vì `evidence_ok()` chỉ kiểm tra câu trích có xuất hiện nguyên văn trong trang hay không, chứ không kiểm chứng được câu trích đó có thực sự khẳng định giá trị mặc định là `false` hay không.
+- **1 triple sai lọt qua bộ lọc:** `getEntityPosition -[DEFAULT_IS]-> beta` (`graph-nexus-timeline-js-api`) với `evidence`: *"Gets an object describing the position of an entity."* — Sai vì `beta` là nhãn độ ổn định của API, không phải giá trị mặc định, và chữ `beta` không hề nằm trong `evidence`; vẫn lọt qua vì `evidence_ok()` chỉ kiểm câu trích có xuất hiện trên trang (hoặc trùng ≥ 70% từ) chứ không kiểm ngữ nghĩa quan hệ hay sự khớp của `head`/`tail` với `evidence`. (Tương tự, `selfLinks -[INCOMPATIBLE_WITH]-> Leaflet` ở `graph-nexus-basics-map-mode` cũng lọt qua dù trang gốc không nhắc `selfLinks`, và `fontFamily -[CONFIGURED_BY]-> fontFamily` là self-loop ở `graph-nexus-timeline-js-font-icons`; riêng `fog -[DEFAULT_IS]-> false` ở `graph-nexus-features-3d-view` thì triple đúng theo bảng gốc nhưng `evidence` lại bỏ sót cột `false`.)
 
 ## 6. GraphRAG
 
@@ -97,19 +98,29 @@ Bảng tổng hợp từ [out/benchmark.md](out/benchmark.md) (25 câu · `gpt-4
 | graph | 80% | 72% | 1.60 | 1.0 | 2586 / 54 | 0.0070 | 0 |
 | hybrid | 78% | **96%** | 1.67 | 1.0 | 2778 / 60 | 0.0075 | 0 |
 
-*Accuracy theo loại câu:* `flat` đạt **96%** `single_hop`, **100%** `multi_hop`, **100%** `cross_component`, **100%** `unanswerable`; `agentic` dẫn đầu `aggregation` (**100%** vs `flat` 75% nhờ tìm thêm được phần bỏ sót ở q07); **`wiki` là hệ thống duy nhất đạt 100% ở `conflict` (q11)** nhờ đã tổng hợp sẵn dòng `CONFLICT:` lúc biên dịch.
+| type | closed_book | flat | agentic | wiki | graph | hybrid |
+|---|---|---|---|---|---|---|
+| aggregation (n=2) | 25% | 75% | 100% | 50% | 50% | 50% |
+| conflict (n=1) | 50% | 50% | 50% | 100% | 50% | 50% |
+| cross_component (n=3) | 0% | 100% | 67% | 83% | 67% | 67% |
+| multi_hop (n=4) | 25% | 100% | 100% | 50% | 75% | 75% |
+| single_hop (n=13) | 38% | 96% | 96% | 54% | 88% | 85% |
+| unanswerable (n=2) | 0% | 100% | 100% | 100% | 100% | 100% |
+
+*Chi phí index một lần & điểm từng câu đầy đủ xem tại [out/benchmark.md](out/benchmark.md) và [out/index_costs.json](out/index_costs.json).*
 
 1. **Hệ thống thắng ở từng loại câu:** `flat` và `agentic` gần như ngang nhau ở `single_hop` (96%), `multi_hop` (100%) và `unanswerable` (100%). `agentic` thắng `aggregation` (100% nhờ q07), còn `wiki` thắng tuyệt đối `conflict` (100% ở q11, nơi cả `flat`, `agentic`, `graph`, `hybrid` đều chỉ đạt 0.5 vì chọn 1 phía). `wiki` thua mạnh ở `single_hop` (54%, ví dụ q01, q04, q19, q22) do quá trình tóm tắt mất chi tiết API cụ thể.
 2. **Gold-page recall vs accuracy:** Recall không hoàn toàn giải thích accuracy — có nhiều ca **recall = 1.0 nhưng điểm 0.0–0.5**: ở q11, `flat` và `hybrid` đạt recall 100% nhưng vẫn chỉ được 0.5 vì chọn một phía thay vì nêu mâu thuẫn; ở q14 (`agentic`, `hybrid`) và q06 (`hybrid`), recall = 1.0 nhưng ngữ cảnh chứa đoạn khác của trang hoặc quá nhiều fact nhiễu nên generator trả lời *"The documentation does not cover this."* (0.0).
 3. **Điểm hòa vốn (break-even):**
-   - `wiki`: chi phí index **\$0.3271**, tiết kiệm \$0.0031 − \$0.0029 = **\$0.0002/câu** so với `flat` → cần **~1,636 câu hỏi** để hòa vốn chi phí (nhưng accuracy giảm tới 32 điểm %, nên không kinh tế cho QA tổng quát).
+   - `wiki`: chi phí index **\$0.3271**. Tính theo số chưa làm tròn từ `bench_results.jsonl` (`\$0.003116 − \$0.002868 = \$0.000248/câu`) cần **~1,321 câu hỏi** để hòa vốn (nếu tính theo số làm tròn trong bảng `0.0031 − 0.0029 = 0.0002` thì ra ~1,636 câu); tuy nhiên accuracy giảm tới 32 điểm %, nên không kinh tế cho QA tổng quát.
    - `graph` / `hybrid`: chi phí index **\$0.9503**, nhưng chi phí mỗi câu hỏi (**\$0.0070** / **\$0.0075**) lại **đắt hơn `flat` (\$0.0031)** do context dài ~2.6× → **không bao giờ hòa vốn** về chi phí trên corpus này.
-4. **Kiểm tra tay 5 câu của judge:** So sánh trên `[flat|q02]`, `[flat|q11]`, `[wiki|q11]`, `[agentic|q14]`, `[hybrid|q06]` cho tỉ lệ đồng ý **4/5 (80%)**. Ca bất đồng duy nhất là `[flat|q02]`: judge chấm 0.5 vì cho rằng nhắc đến *"running Nexus from a file system"* là thông tin ngoài tài liệu, trong khi chi tiết này thực sự có trong `graph-nexus-integrations-webgl` (người chấm cho 1.0). Khi dùng cùng `gpt-4o` làm generator và judge, có rủi ro thiên lệch tự ưu tiên văn phong của chính mình (self-preference) hoặc phạt quá chặt khi câu trả lời dài hơn `expected` ngắn gọn.
+4. **Kiểm tra tay 5 câu của judge:** So sánh trên `[flat|q02]`, `[flat|q11]`, `[wiki|q11]`, `[agentic|q14]`, `[hybrid|q06]` cho tỉ lệ đồng ý **4/5 (80%)**. Ca bất đồng là `[flat|q02]`: judge chấm 0.5 với lý do *"extra claims about when to switch not covered in docs"*, trong khi các tình huống *"file system"*, *"AMD switchable graphics on Chrome"* và *"virtual machines"* **đều có** trong `graph-nexus-integrations-webgl.md` (dù chính xác hơn thì trang gốc ghi *"You must run Nexus from a web server"* thay vì khuyên gọi `mode("canvas")` khi chạy từ file system; lý do judge nêu vẫn sai sự thật so với tài liệu). Khi dùng cùng `gpt-4o` làm generator và judge, có rủi ro thiên lệch tự ưu tiên văn phong của chính mình (self-preference) hoặc phạt quá chặt khi câu trả lời dài hơn `expected` ngắn gọn.
 5. **Ý nghĩa thống kê (Bootstrap 95% CI, 1,000 lần lấy mẫu lại trên 25 câu):**
    - `flat − agentic`: **+2.0%**, 95% CI `[-8.0%, +14.0%]` (chứa 0 → chưa đủ bằng chứng phân biệt).
    - `flat − graph`: **+14.3%**, 95% CI `[+2.0%, +30.0%]` (có ý nghĩa thống kê).
    - `flat − hybrid`: **+16.0%**, 95% CI `[+4.0%, +28.0%]` (có ý nghĩa thống kê).
    - `flat − wiki`: **+32.5%**, 95% CI `[+16.0%, +50.0%]` (có ý nghĩa thống kê).
+   - `graph − wiki`: **+18.6%**, 95% CI `[0.0%, +38.0%]` (chạm 0 → sát ngưỡng có ý nghĩa).
 - **Giới hạn:** Cỡ mẫu nhỏ (25 câu, riêng `conflict` chỉ có n=1, `aggregation` n=2), chạy 1 lần mỗi hệ thống (cache lại), và judge dùng cùng model `gpt-4o` với generator.
 
 ## 8. Khuyến nghị
